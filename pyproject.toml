@@ -1,0 +1,26 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.4", "numpy>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "rowfast"
+version = "0.1.0.dev0"
+description = "Compile fitted scikit-learn pipelines into native single-row predictors"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+dependencies = ["numpy>=2.0"]
+
+[project.optional-dependencies]
+# Compiling reads fitted attributes of scikit-learn objects, so the range is
+# pinned to the version the tests run on. Predicting needs only NumPy.
+compile = ["scikit-learn>=1.10,<1.11"]
+test = ["scikit-learn>=1.10,<1.11", "pandas>=2.2", "pytest>=7", "hypothesis>=6"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.build-type = "Release"
+wheel.packages = ["python/rowfast"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
