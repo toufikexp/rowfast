@@ -306,12 +306,13 @@ public:
         }
         return sparse_out(op, n);
     }
-    int32_t tfidf(int32_t in, int32_t n, Doubles idf, bool sublinear, int norm) {
+    int32_t tfidf(int32_t in, int32_t n, Doubles idf, bool sublinear, int norm, bool fused) {
         Op &op = add(OpKind::tfidf);
         op.a = vec(idf);
         op.flag = sublinear;
         op.flag2 = !op.a.empty();
         op.mode = norm;
+        op.fused = fused;
         require(!op.flag2 || op.a.size() == size_t(n), "idf");
         op.in = in;
         sparse_in(in, n);
@@ -359,12 +360,13 @@ public:
     }
     // coef_t: coef.T flattened, by feature (c_order) or by output.
     void linear(int32_t in, int32_t n, bool sparse, Doubles coef_t, bool c_order,
-                Doubles intercept) {
+                Doubles intercept, bool fused) {
         model(int32_t(intercept.size()));
         Op &op = add(sparse ? OpKind::linear_sparse : OpKind::linear);
         op.a = vec(coef_t);
         op.b = vec(intercept);
         op.c_order = c_order;
+        op.fused = fused;
         require(op.a.size() == size_t(n) * op.b.size() && (c_order || !sparse), "coefficients");
         op.in = in;
         op.n = n;
@@ -373,7 +375,7 @@ public:
     // One row of trees per node, all trees back to back in preorder.
     void forest(int32_t in, int32_t n, bool sparse, Doubles threshold, Ints feature, Ints right,
                 Ints nan_left, Ints roots, Doubles values, int32_t width, Doubles init,
-                bool as_float32, int32_t divide, bool check_nan) {
+                bool as_float32, int32_t divide, bool check_nan, double fused_scale) {
         model(int32_t(init.size()));
         Op &op = add(sparse ? OpKind::forest_sparse : OpKind::forest);
         Forest &f = op.forest;
@@ -404,7 +406,9 @@ public:
             require(f.nodes[b - 1].feature < 0, "tree end");
         }
         f.values = vec(values);
+        require(fused_scale == 0 || width == 1, "tree values");
         f.width = width;
+        f.scale = fused_scale;
         op.b = vec(init);
         op.flag = as_float32;
         op.mode = divide;
@@ -508,12 +512,18 @@ public:
             with_column([&](int32_t) { return nb::borrow(row); });
         } else if (PyDict_Check(r)) {
             with_column([&](int32_t c) {
-                PyObject *v = PyDict_GetItemWithError(r, names[c].ptr());
+                PyObject *v;
+#if PY_VERSION_HEX >= 0x030D0000
+                PyDict_GetItemRef(r, names[c].ptr(), &v);
+#else
+                v = PyDict_GetItemWithError(r, names[c].ptr());
+                Py_XINCREF(v);
+#endif
                 if (!v) {
                     if (PyErr_Occurred()) throw nb::python_error();
                     throw nb::key_error(("columns are missing: " + shown[c]).c_str());
                 }
-                return nb::borrow(v);
+                return nb::steal(v);
             });
         } else if (PyTuple_Check(r) || PyList_Check(r)) {
             if (size_t(PySequence_Size(r)) != names.size())
@@ -725,6 +735,12 @@ NB_MODULE(_core, m) {
     numpy_loops().log = loop_of(np.attr("log"));
     numpy_loops().add = loop_of(np.attr("add"));
     numpy_loops().matmul = loop_of(np.attr("matmul"));
+
+    m.def("dot", [](Doubles a, Doubles b, bool fused) {
+        require(a.size() == b.size(), "sizes");
+        return fused ? dot<true>(a.data(), b.data(), a.size())
+                     : dot<false>(a.data(), b.data(), a.size());
+    });
 
     nb::class_<Core>(m, "Core")
         .def(nb::init<>())

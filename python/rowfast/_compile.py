@@ -32,6 +32,7 @@ from sklearn.preprocessing import (
 )
 from sklearn.utils.validation import check_is_fitted
 
+from . import _rounding
 from ._predictor import Predictor, UnsupportedStepError
 
 _NONE, _UNKNOWN = -1, -2  # kNoOutput, kUnknownError
@@ -421,7 +422,9 @@ def tfidf_transformer(est, b, B):
     idf = est.idf_ if est.use_idf else np.empty(0)
     if idf.dtype != np.float64:
         refuse(est, "only float64 weights are supported")
-    B.op("tfidf", b.reg, b.n, f64(idf), bool(est.sublinear_tf), {None: 0, "l1": 1, "l2": 2}[est.norm])
+    norm = {None: 0, "l1": 1, "l2": 2}[est.norm]
+    fused = est.norm == "l2" and _rounding.norm_is_fused()
+    B.op("tfidf", b.reg, b.n, f64(idf), bool(est.sublinear_tf), norm, fused)
     return B.new_sparse(b.n)
 
 
@@ -568,7 +571,8 @@ def linear(est, b, B):
     sparse = isinstance(b, Sparse)
     by_feature = sparse or coef_t.flags.c_contiguous
     flat = f64(coef_t) if by_feature else f64(coef)
-    B.op("linear", b.reg, n, sparse, flat, by_feature, f64(intercept))
+    fused = sparse and _rounding.sparse_product_is_fused(k, est.coef_.ndim)
+    B.op("linear", b.reg, n, sparse, flat, by_feature, f64(intercept), fused)
     return k
 
 
@@ -617,7 +621,7 @@ def preorder(left, right):
     return np.asarray(order)
 
 
-def add_forest(est, b, B, trees, width, init, float32, divide, check_nan):
+def add_forest(est, b, B, trees, width, init, float32, divide, check_nan, scale=0.0):
     """trees: tuples (left, right, feature, threshold, nan_left, values),
     with left < 0 at leaves."""
     out = [[] for _ in range(5)]
@@ -659,6 +663,7 @@ def add_forest(est, b, B, trees, width, init, float32, divide, check_nan):
         float32,
         divide,
         check_nan,
+        float(scale),
     )
 
 
@@ -708,8 +713,10 @@ def gradient_boosting(est, b, B):
     if getattr(est, "is_categorical_", None) is not None:
         refuse(est, "native categorical splits are not supported")
     init = est._raw_predict_init(np.zeros((1, est.n_features_in_), dtype=np.float32))[0]
-    trees = [cart(t, est.learning_rate) for stage in est.estimators_ for t in stage]
-    add_forest(est, b, B, trees, 1, init, True, 0, True)
+    rate = est.learning_rate
+    fused = _rounding.boosting_is_fused()
+    trees = [cart(t, None if fused else rate) for stage in est.estimators_ for t in stage]
+    add_forest(est, b, B, trees, 1, init, True, 0, True, rate if fused else 0.0)
     if not hasattr(est, "classes_"):
         return Output("none", "value", False)
     post = _LOSS_POST[type(est._loss).__name__]

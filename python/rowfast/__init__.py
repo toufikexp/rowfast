@@ -2,7 +2,7 @@
 
 from ._predictor import Predictor, UnsupportedStepError, load
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = ["Predictor", "UnsupportedStepError", "compile", "load"]
 

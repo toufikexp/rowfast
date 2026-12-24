@@ -56,6 +56,22 @@ inline double np_sum(double *x, size_t n) {
     return acc;
 }
 
+// sum + a * b, rounded once when fused and twice otherwise. Compilers fuse
+// such expressions on ARM but not on x86, so the compiled code of SciPy and
+// scikit-learn does one or the other; which one is found out when a pipeline
+// is compiled.
+template <bool Fused>
+inline double madd(double a, double b, double sum) {
+    return Fused ? std::fma(a, b, sum) : sum + a * b;
+}
+
+template <bool Fused>
+inline double dot(const double *a, const double *b, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; ++i) s = madd<Fused>(a[i], b[i], s);
+    return s;
+}
+
 struct SparseRow {
     std::vector<int32_t> idx;
     std::vector<double> val;
@@ -91,6 +107,7 @@ struct Op {
     int32_t in = 0, out = 0, n = 0;
     bool flag = false, flag2 = false;
     bool check_nan = false;  // reject NaN as well as infinity
+    bool fused = false;      // sums of products round once per term (see madd)
     int32_t mode = 0;
     double lo = 0, hi = 0;
     std::vector<double> a, b;
@@ -430,7 +447,7 @@ private:
         if (op.mode == 0) return;
         double sum = 0.0;
         if (op.mode == 2) {
-            for (size_t j = 0; j < n; ++j) sum += v[j] * v[j];
+            sum = op.fused ? dot<true>(v, v, n) : dot<false>(v, v, n);
             if (sum != 0.0) sum = std::sqrt(sum);
         } else {
             for (size_t j = 0; j < n; ++j) sum += std::fabs(v[j]);
@@ -456,26 +473,32 @@ private:
         if (!std::isfinite(sc.raw[0])) check(x, n, true);
     }
 
-    void linear_sparse(const Op &op, Scratch &sc) const {
-        const SparseRow &x = sc.s[op.in];
+    template <bool Fused>
+    static void sparse_scores(const SparseRow &x, const double *c, double *r, int32_t k) {
         const size_t m = x.idx.size();
-        const int32_t k = n_raw;
-        const double *c = op.a.data();
-        double *r = sc.raw.data();
         if (k == 1) {
             double s = 0.0;
-            for (size_t j = 0; j < m; ++j) s += x.val[j] * c[x.idx[j]];
+            for (size_t j = 0; j < m; ++j) s = madd<Fused>(x.val[j], c[x.idx[j]], s);
             r[0] = s;
-        } else {
-            std::fill(r, r + k, 0.0);
-            for (size_t j = 0; j < m; ++j) {
-                const double v = x.val[j];
-                const double *cj = c + size_t(x.idx[j]) * k;
-                for (int32_t q = 0; q < k; ++q) r[q] += v * cj[q];
-            }
+            return;
         }
+        std::fill(r, r + k, 0.0);
+        for (size_t j = 0; j < m; ++j) {
+            const double v = x.val[j];
+            const double *cj = c + size_t(x.idx[j]) * k;
+            for (int32_t q = 0; q < k; ++q) r[q] = madd<Fused>(v, cj[q], r[q]);
+        }
+    }
+
+    void linear_sparse(const Op &op, Scratch &sc) const {
+        const SparseRow &x = sc.s[op.in];
+        double *r = sc.raw.data();
+        if (op.fused)
+            sparse_scores<true>(x, op.a.data(), r, n_raw);
+        else
+            sparse_scores<false>(x, op.a.data(), r, n_raw);
         finish_linear(op, sc);
-        if (!std::isfinite(r[0])) check(x.val.data(), m, true);
+        if (!std::isfinite(r[0])) check(x.val.data(), x.val.size(), true);
     }
 
     void finish_linear(const Op &op, Scratch &sc) const {

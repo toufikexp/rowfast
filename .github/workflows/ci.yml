@@ -1,0 +1,122 @@
+name: CI
+
+# Builds a wheel for every supported system and Python version, runs the full
+# test suite against each one, and does the same for the source distribution.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wheels:
+    name: ${{ matrix.platform.name }}, Python ${{ matrix.python.name }}
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: Linux x86_64, id: linux-x86_64, runner: ubuntu-24.04 }
+          - { name: Linux aarch64, id: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { name: macOS x86_64, id: macos-x86_64, runner: macos-15-intel }
+          - { name: Windows x64, id: windows-amd64, runner: windows-2025 }
+          - { name: Windows arm64, id: windows-arm64, runner: windows-11-arm }
+        python:
+          - { name: "3.12", id: cp312, build: "cp312-*" }
+          - { name: "3.13", id: cp313, build: "cp313-*" }
+          - { name: "3.14 and 3.14t", id: cp314, build: "cp314-* cp314t-*" }
+          - { name: "3.15 and 3.15t", id: cp315, build: "cp315-* cp315t-*" }
+        include:
+          # One job for all versions: GitHub has few of these machines and
+          # cancels jobs that wait too long for one.
+          - platform: { name: macOS arm64, id: macos-arm64, runner: macos-26 }
+            python: { name: "3.12 to 3.15", id: all, build: "cp312-* cp313-* cp314-* cp314t-* cp315-* cp315t-*" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        env:
+          CIBW_BUILD: ${{ matrix.python.build }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.platform.id }}-${{ matrix.python.id }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build and check the metadata
+        run: |
+          python -m pip install build twine
+          python -m build --sdist
+          python -m twine check --strict dist/*
+      - name: Install from the source distribution and run its tests
+        run: |
+          python -m venv /tmp/venv
+          mkdir /tmp/src
+          tar -xzf dist/*.tar.gz -C /tmp/src --strip-components=1
+          /tmp/venv/bin/python -m pip install "$(ls dist/*.tar.gz)[test]"
+          cd /tmp/src
+          /tmp/venv/bin/python -m pytest -q -rs tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  oldest-dependencies:
+    name: Oldest NumPy, SciPy and pandas, ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[test]" "numpy==2.0.2" "scipy==1.13.1" "pandas==2.2.2" "scikit-learn==1.10.0"
+      - run: python -m pytest -q -rs tests
+
+  packages:
+    name: Complete set of packages
+    needs: [wheels, sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Check the files, 6 systems x 6 Python builds and the source distribution
+        run: |
+          python -m pip install twine
+          python -m twine check --strict dist/*
+          for wheel in dist/*.whl; do echo "$wheel"; python -m zipfile -l "$wheel"; done
+          test "$(ls dist/*.whl | wc -l)" -eq 36
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1

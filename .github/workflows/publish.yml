@@ -1,0 +1,88 @@
+name: Publish to PyPI
+
+# Runs only when a maintainer starts it from the Actions tab. It uploads the
+# packages that the CI workflow built and tested for this code, with trusted
+# publishing, so no token is stored in the repository. Commits that only change
+# .github do not change the packages, so the run may belong to an earlier
+# commit if everything outside .github is identical. If CI has not fully
+# passed for the code, nothing is uploaded.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must match the version in the code)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the version and the tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.ci.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare with the version in the code
+        env:
+          VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref }}
+        run: |
+          code=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' python/rowfast/__init__.py)
+          echo "requested: $VERSION, in the code: $code, on $BRANCH"
+          test "$BRANCH" = refs/heads/main || { echo "::error::Publish from main only"; exit 1; }
+          test "$VERSION" = "$code" || { echo "::error::The versions differ"; exit 1; }
+          case "$code" in *dev*) echo "::error::This is a development version"; exit 1;; esac
+      - name: Find the CI run that passed for this code
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=
+          for commit in $(git rev-list "$GITHUB_SHA"); do
+            git diff --quiet "$commit" "$GITHUB_SHA" -- . ':(exclude).github' || break
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push&status=success" --jq '.workflow_runs[0].id // empty')
+            test -z "$run" || break
+          done
+          test -n "$run" || { echo "::error::CI has not passed for this code yet"; exit 1; }
+          echo "Packages from CI run $run, commit $commit"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Upload
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/rowfast/
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ needs.check.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Check that every file is there
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ls -l dist
+          test "$(ls dist | wc -l)" -eq 37
+          test "$(ls "dist/rowfast-$VERSION"-*.whl | wc -l)" -eq 36
+          test -f "dist/rowfast-$VERSION.tar.gz"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

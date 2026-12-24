@@ -1,26 +1,82 @@
 [build-system]
-requires = ["scikit-build-core>=0.10", "nanobind>=2.4", "numpy>=2.0"]
+requires = ["scikit-build-core>=0.11", "nanobind>=2.4", "numpy>=2.0"]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "rowfast"
-version = "0.1.0.dev0"
-description = "Compile fitted scikit-learn pipelines into native single-row predictors"
+dynamic = ["version"]
+description = "Compile fitted scikit-learn pipelines into native single-row predictors with identical results"
 readme = "README.md"
+# scikit-learn 1.10 itself needs Python 3.12.
 requires-python = ">=3.12"
-license = { file = "LICENSE" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "toufikexp" }]
+keywords = [
+    "scikit-learn",
+    "inference",
+    "compiler",
+    "latency",
+    "pipeline",
+    "tf-idf",
+    "random-forest",
+    "gradient-boosting",
+    "machine-learning",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Scientific/Engineering",
+]
+# Enough to load and run a saved predictor.
 dependencies = ["numpy>=2.0"]
 
 [project.optional-dependencies]
 # Compiling reads fitted attributes of scikit-learn objects, so the range is
-# pinned to the version the tests run on. Predicting needs only NumPy.
+# pinned to the version the tests run on.
 compile = ["scikit-learn>=1.10,<1.11"]
-test = ["scikit-learn>=1.10,<1.11", "pandas>=2.2", "pytest>=7", "hypothesis>=6"]
+test = ["scikit-learn>=1.10,<1.11", "pandas>=2.2", "pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/toufikexp/rowfast"
+Source = "https://github.com/toufikexp/rowfast"
+Issues = "https://github.com/toufikexp/rowfast/issues"
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
 cmake.build-type = "Release"
 wheel.packages = ["python/rowfast"]
+sdist.exclude = [".github", "bench/results"]
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "python/rowfast/__init__.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.cibuildwheel]
+# The platforms scikit-learn 1.10 publishes wheels for.
+build = ["cp312-*", "cp313-*", "cp314-*", "cp314t-*", "cp315-*", "cp315t-*"]
+skip = ["*-musllinux_*"]
+archs = ["native"]
+# The whole suite runs against each built wheel, installed in a fresh environment.
+test-extras = ["test"]
+test-command = "python -m pytest -q -rs {project}/tests"
+test-environment = { PIP_ONLY_BINARY = "numpy,scipy,scikit-learn,pandas" }
+
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.15" }
