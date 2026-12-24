@@ -2,6 +2,7 @@
 
 import json
 import unicodedata
+import warnings
 import zipfile
 
 import numpy as np
@@ -59,6 +60,17 @@ class Predictor:
         if header["classes"] is not None:
             self.classes_ = np.asarray(header["classes"], dtype=header["classes_dtype"])
             core.set_classes(list(header["classes"]))
+        if header["scipy_expit"]:
+            try:
+                from scipy.special import expit
+            except ImportError:
+                warnings.warn(
+                    "this model was compiled with a SciPy build that has its own exp "
+                    "function; without SciPy the last digit of probabilities may differ",
+                    stacklevel=3,
+                )
+            else:
+                core.use_scipy_expit(expit)
         self._core = core
         self._num = [a[0] for n, a in calls if n == "num_slot"]
         self._cat = [a[0] for n, a in calls if n == "cat_slot"]
@@ -191,7 +203,7 @@ class Predictor:
     # Persistence -------------------------------------------------------------
 
     def save(self, path):
-        """Write the predictor to a file that :func:`load` reads.
+        """Write the predictor to a path or binary file that :func:`load` reads.
 
         The file holds arrays and JSON, no pickles, and loading it needs
         neither scikit-learn nor the original pipeline.
@@ -215,8 +227,11 @@ class Predictor:
             "calls": [[n, pack(a)] for n, a in self._calls],
         }
         arrays["program"] = np.frombuffer(json.dumps(doc).encode(), dtype=np.uint8)
-        with open(path, "wb") as f:
-            np.savez_compressed(f, **arrays)
+        if hasattr(path, "write"):
+            np.savez_compressed(path, **arrays)
+        else:
+            with open(path, "wb") as f:
+                np.savez_compressed(f, **arrays)
 
     def __getstate__(self):
         return {"header": self._header, "calls": self._calls}

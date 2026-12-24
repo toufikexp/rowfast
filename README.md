@@ -17,6 +17,9 @@ fast.save("model.rowfast")                # arrays and JSON, no pickle
 rowfast.load("model.rowfast")             # needs NumPy only, not scikit-learn
 ```
 
+Install with `pip install "rowfast[compile]"` where pipelines are compiled, and
+with `pip install rowfast` where saved predictors only run.
+
 A pipeline is either reproduced exactly or refused: a step or option without an
 exact equivalent raises `rowfast.UnsupportedStepError` when compiling.
 
@@ -58,6 +61,13 @@ repeats the measurements.
 * Numbers are computed in float64. For `float32` columns scikit-learn's scalers
   work in float32, so results then agree only to float32 precision.
 * In a dict or tuple, `None` means a missing value.
+* The last bit can depend on how SciPy and scikit-learn were built, for example
+  on ARM processors. rowfast measures this when it compiles a pipeline and rounds
+  the same way, so results match the machine where the pipeline was compiled.
+* On Intel Macs, Apple's math library rounds a dense product differently depending
+  on where the numbers lie in memory, so scikit-learn's own last digit can change
+  between two calls with the same row. rowfast keeps the numbers in a fixed place:
+  it always gives the same answer, one that scikit-learn gives too.
 
 For comparison, models converted with skl2onnx compute in float32. That moved
 probabilities by about 1e-7 here, and by up to 0.18 on 5% of the rows for
@@ -85,8 +95,11 @@ with a function, PCA and other decompositions, naive Bayes, kernel SVMs, nearest
 neighbours, neural networks, native categorical splits, multi-output models,
 XGBoost and LightGBM.
 
-Compiling needs scikit-learn 1.10. So far rowfast has only been built and tested
-on Linux x86-64 with Python 3.13.
+Compiling needs scikit-learn 1.10. rowfast is built and tested, with the whole
+test suite, on the systems scikit-learn 1.10 has packages for: Linux (x86-64 and
+ARM), macOS (Intel and Apple silicon) and Windows (x64 and ARM), with Python 3.12
+to 3.15 and the free-threaded 3.14 and 3.15. Alpine Linux and 32-bit systems are
+not covered.
 
 ## Other projects
 

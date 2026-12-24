@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -24,6 +25,28 @@
 
 namespace rowfast {
 
+// Doubles that start on a cache line. Apple's BLAS library gives other last bits
+// for other placements in memory, so the placement has to be the same always.
+constexpr size_t kAlign = 64;
+constexpr int32_t kAlignDoubles = kAlign / sizeof(double);
+
+template <class T>
+struct Aligned {
+    using value_type = T;
+    Aligned() = default;
+    template <class U>
+    Aligned(const Aligned<U> &) {}
+    T *allocate(size_t n) {
+        return static_cast<T *>(::operator new(n * sizeof(T), std::align_val_t(kAlign)));
+    }
+    void deallocate(T *p, size_t) { ::operator delete(p, std::align_val_t(kAlign)); }
+    template <class U>
+    bool operator==(const Aligned<U> &) const { return true; }
+    template <class U>
+    bool operator!=(const Aligned<U> &) const { return false; }
+};
+using AlignedDoubles = std::vector<double, Aligned<double>>;
+
 // Inner loops of NumPy ufuncs, callable without the GIL.
 struct NumpyLoop {
     void (*fn)(char **, const std::intptr_t *, const std::intptr_t *, void *) = nullptr;
@@ -31,6 +54,7 @@ struct NumpyLoop {
 };
 struct NumpyLoops {
     NumpyLoop exp, log, add, matmul;
+    NumpyLoop expit;  // SciPy's, only set when a program asks for it
 };
 inline NumpyLoops &numpy_loops() {
     static NumpyLoops loops;
@@ -72,6 +96,8 @@ inline double dot(const double *a, const double *b, size_t n) {
     return s;
 }
 
+inline double expit(double v) { return 1.0 / (1.0 + std::exp(-v)); }
+
 struct SparseRow {
     std::vector<int32_t> idx;
     std::vector<double> val;
@@ -110,7 +136,8 @@ struct Op {
     bool fused = false;      // sums of products round once per term (see madd)
     int32_t mode = 0;
     double lo = 0, hi = 0;
-    std::vector<double> a, b;
+    AlignedDoubles a;
+    std::vector<double> b;
     std::vector<int32_t> ia;
     std::vector<Part> parts;
     std::vector<CategoryTable> tables;
@@ -132,10 +159,11 @@ struct RowView {
 };
 
 struct Scratch {
-    std::vector<double> d;       // dense registers
+    AlignedDoubles d;            // dense registers, each on a cache line
     std::vector<SparseRow> s;    // sparse registers
     std::vector<double> wide;    // all-zero buffer to scatter a sparse row into
-    std::vector<double> tmp, raw, proba;
+    std::vector<double> tmp;
+    AlignedDoubles raw, proba;
     std::vector<int32_t> cat;    // input codes, then codes made by `encode`
     std::vector<std::string> low;
     std::vector<std::string_view> text;
@@ -168,6 +196,7 @@ public:
     Post post = Post::none;
     Label label = Label::value;
     bool regressor = false;
+    bool scipy_expit = false;  // use SciPy's own expit, not the system's exp
     // Where the last register lives, for pipelines without a model.
     bool out_sparse = false;
     int32_t out_reg = 0, out_n = 0;
@@ -186,7 +215,7 @@ public:
     }
 
     int32_t label_index(const Scratch &sc) const {
-        const std::vector<double> &r = sc.raw;
+        const AlignedDoubles &r = sc.raw;
         switch (label) {
             case Label::positive: return r[0] > 0;
             case Label::nonnegative: return r[0] >= 0;
@@ -537,7 +566,11 @@ private:
         const int32_t k = n_raw;
         const double *r = sc.raw.data();
         double *p = sc.proba.data();
-        auto expit = [](double v) { return 1.0 / (1.0 + std::exp(-v)); };
+        auto expit = [this](double v) {
+            if (!scipy_expit) return rowfast::expit(v);
+            np_unary(numpy_loops().expit, &v, 1);
+            return v;
+        };
         switch (post) {
             case Post::expit:
             case Post::expit_twice:

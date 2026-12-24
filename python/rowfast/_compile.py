@@ -108,7 +108,7 @@ class Builder:
 
     def new_dense(self, n):
         reg = self.dense
-        self.dense += n
+        self.dense += -(-n // 8) * 8  # as in _core: every register on a cache line
         return Dense(reg, n)
 
     def new_sparse(self, n):
@@ -828,6 +828,7 @@ def compile_pipeline(est, check=None):
         "proba": False,
         "classes": None,
         "classes_dtype": None,
+        "scipy_expit": False,
     }
     if model is None:
         b = B.numbers(b, est)
@@ -839,6 +840,8 @@ def compile_pipeline(est, check=None):
         classes = getattr(last, "classes_", None)
         header["kind"] = "regressor" if classes is None else "classifier"
         header["proba"] = out.proba
+        if out.proba and out.post in ("expit", "expit_twice", "ovr"):
+            header["scipy_expit"] = not _rounding.expit_is_system()
         if classes is not None:
             if len(classes) < 2:
                 refuse(last, "a single class is not supported")
@@ -881,13 +884,10 @@ def verify(p, est, X):
         warnings.simplefilter("ignore")
         for name in dict.fromkeys(methods):
             got = getattr(p, name)(X)
-            want = [getattr(est, name)(r) for r in rows_of(X)]
-            want = [w.toarray() if hasattr(w, "toarray") else np.asarray(w) for w in want]
-            want = np.concatenate(want) if want else got
-            same = (got == want) | ((got != got) & (want != want))
-            if not np.all(same):
-                row = int(np.argwhere(~same)[0][0])
-                raise RuntimeError(
-                    f"{name} differs from scikit-learn, first at row {row}: "
-                    f"{got[row]!r} instead of {want[row]!r}"
-                )
+            for i, r in enumerate(rows_of(X)):
+                want = _rounding.result_of(est, name, r, got[i])
+                if not _rounding.same(got[i], want):
+                    raise RuntimeError(
+                        f"{name} differs from scikit-learn, first at row {i}: "
+                        f"{got[i]!r} instead of {want!r}"
+                    )

@@ -1,5 +1,7 @@
 """Both ways of rounding sums of products, whichever this machine uses."""
 
+import io
+import sys
 from fractions import Fraction
 
 import numpy as np
@@ -7,12 +9,20 @@ import pytest
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import LogisticRegression, Ridge, SGDClassifier
 from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 import rowfast
 from rowfast import _core, _rounding
-from helpers import bits, labels, texts
+from helpers import bits, check, labels, texts
+
+
+def io_of(p):
+    f = io.BytesIO()
+    p.save(f)
+    f.seek(0)
+    return f
 
 
 def exact_sum(a, b, fused):
@@ -40,6 +50,7 @@ def test_detection_gives_an_answer():
     assert _rounding.sparse_product_is_fused(1, 1) in (True, False)
     assert _rounding.norm_is_fused() in (True, False)
     assert _rounding.boosting_is_fused() in (True, False)
+    assert _rounding.expit_is_system() in (True, False)
     with pytest.raises(rowfast.UnsupportedStepError, match="rounds"):
         _rounding._decide("something", [(1.0, lambda fused: 2.0)])
 
@@ -87,3 +98,50 @@ def test_both_roundings(fused, monkeypatch):
     start = m._raw_predict_init(np.float32(A[:1]))[0, 0]
     want = [exact_sum(rates, np.r_[start, v], fused) for v in leaves]
     assert np.array_equal(bits(rowfast.compile(make_pipeline(ident, m).fit(A, score)).predict(A)), bits(want))
+
+
+def test_expit_of_scipy_itself(monkeypatch, tmp_path):
+    r = np.random.default_rng(0)
+    A, y = r.normal(size=(300, 3)), r.normal(size=300)
+    monkeypatch.setattr(_rounding, "expit_is_system", lambda: False)
+    ovr = SGDClassifier(loss="log_loss", random_state=0).fit(A, labels(y, 3))
+    check(ovr, A)
+    p = check(LogisticRegression().fit(A, y > 0), A)
+    p.save(tmp_path / "m")
+    q = rowfast.load(tmp_path / "m")
+    assert np.array_equal(bits(q.predict_proba(A)), bits(p.predict_proba(A)))
+    # Without SciPy: a warning, and at most a last-digit difference.
+    monkeypatch.setitem(sys.modules, "scipy.special", None)
+    with pytest.warns(UserWarning, match="without SciPy"):
+        q = rowfast.load(tmp_path / "m")
+    np.testing.assert_allclose(q.predict_proba(A), p.predict_proba(A), rtol=1e-14)
+
+
+def test_placement_in_memory():
+    r = np.random.default_rng(0)
+    a = r.normal(size=(3, 11))
+    for x in (a, np.asfortranarray(a), a[0]):
+        for offset in (0, 16, 48):
+            y = _rounding.aligned(x, offset)
+            assert np.array_equal(x, y) and y.ctypes.data % 64 == offset
+            assert y.flags.f_contiguous == x.flags.f_contiguous
+    # The same row always gives the same bits, whatever ran in between.
+    A = r.normal(size=(50, 47))
+    p = rowfast.compile(Ridge().fit(A, r.normal(size=50)))
+    want = p.predict(A)
+    for n in range(20):
+        q = rowfast.load(io_of(p))
+        junk = [np.empty(int(k)) for k in r.integers(1, 500, 5)]
+        assert np.array_equal(bits(q.predict(A)), bits(want)), len(junk)
+
+
+def test_aligned_comparison(monkeypatch):
+    r = np.random.default_rng(0)
+    A = r.normal(size=(60, 9))
+    for model in (Ridge(), LogisticRegression(), LogisticRegression(fit_intercept=False)):
+        est = make_pipeline(StandardScaler(), model).fit(A, labels(A[:, 0], 3))
+        m = "predict_proba" if hasattr(model, "classes_") else "predict"
+        got = getattr(rowfast.compile(est), m)(A[:1])[0]
+        monkeypatch.setattr(_rounding, "blas_depends_on_placement", lambda: True)
+        again = _rounding.result_of(est, m, A[:1], got + 1)
+        assert np.array_equal(bits(got), bits(again))

@@ -26,7 +26,8 @@ using Doubles = nb::ndarray<const double, nb::ndim<1>, nb::c_contig, nb::device:
 using Ints = nb::ndarray<const int32_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
 using Matrix = nb::ndarray<const double, nb::ndim<2>, nb::c_contig, nb::device::cpu>;
 
-static std::vector<double> vec(const Doubles &a) { return {a.data(), a.data() + a.size()}; }
+static AlignedDoubles vec(const Doubles &a) { return {a.data(), a.data() + a.size()}; }
+static std::vector<double> plain(const Doubles &a) { return {a.data(), a.data() + a.size()}; }
 static std::vector<int32_t> vec(const Ints &a) { return {a.data(), a.data() + a.size()}; }
 
 static void require(bool ok, const char *what) {
@@ -156,7 +157,7 @@ public:
         require(n >= 0 && n < (1 << 28), "size");
         op.n = n;
         op.out = p.dense_size;
-        p.dense_size += n;
+        p.dense_size += (n + kAlignDoubles - 1) / kAlignDoubles * kAlignDoubles;
         dense_n_.push_back({op.out, n});
         return op.out;
     }
@@ -208,7 +209,7 @@ public:
                          double lo, double hi) {
         Op &op = add(OpKind::center_scale);
         op.a = vec(center);
-        op.b = vec(scale);
+        op.b = plain(scale);
         op.flag = !op.a.empty();
         op.flag2 = !op.b.empty();
         require((!op.flag || op.a.size() == size_t(n)) && (!op.flag2 || op.b.size() == size_t(n)),
@@ -223,7 +224,7 @@ public:
     int32_t scale_shift(int32_t in, Doubles scale, Doubles shift, bool clip, double lo, double hi) {
         Op &op = add(OpKind::scale_shift);
         op.a = vec(scale);
-        op.b = vec(shift);
+        op.b = plain(shift);
         require(op.a.size() == op.b.size(), "scaler");
         op.flag = clip;
         op.lo = lo;
@@ -364,7 +365,7 @@ public:
         model(int32_t(intercept.size()));
         Op &op = add(sparse ? OpKind::linear_sparse : OpKind::linear);
         op.a = vec(coef_t);
-        op.b = vec(intercept);
+        op.b = plain(intercept);
         op.c_order = c_order;
         op.fused = fused;
         require(op.a.size() == size_t(n) * op.b.size() && (c_order || !sparse), "coefficients");
@@ -405,11 +406,11 @@ public:
             }
             require(f.nodes[b - 1].feature < 0, "tree end");
         }
-        f.values = vec(values);
+        f.values = plain(values);
         require(fused_scale == 0 || width == 1, "tree values");
         f.width = width;
         f.scale = fused_scale;
-        op.b = vec(init);
+        op.b = plain(init);
         op.flag = as_float32;
         op.mode = divide;
         op.check_nan = check_nan;
@@ -742,6 +743,8 @@ NB_MODULE(_core, m) {
                      : dot<false>(a.data(), b.data(), a.size());
     });
 
+    m.def("expit", [](double v) { return rowfast::expit(v); });
+
     nb::class_<Core>(m, "Core")
         .def(nb::init<>())
         .def("set_columns", &Core::set_columns)
@@ -773,6 +776,11 @@ NB_MODULE(_core, m) {
                              nb::len(labels) >= size_t(std::max(c.p.n_raw, 2)),
                          "classes");
                  c.classes = labels;
+             })
+        .def("use_scipy_expit",
+             [](Core &c, nb::object ufunc) {
+                 numpy_loops().expit = loop_of(ufunc);
+                 c.p.scipy_expit = true;
              })
         .def("batch", &Core::batch)
         .def("proba_one", &Core::proba_one)
