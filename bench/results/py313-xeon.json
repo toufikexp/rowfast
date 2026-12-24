@@ -1,0 +1,333 @@
+{
+ "machine": {
+  "cpu": "x86_64",
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "scikit-learn": "1.10.0"
+ },
+ "table + text, logistic regression": {
+  "scikit-learn": {
+   "median": 5424.257499953455,
+   "p99": 8614.558749968637
+  },
+  "ONNX, arrays ready": {
+   "median": 108.1049999811512,
+   "p99": 162.29889985879706
+  },
+  "ONNX Runtime": {
+   "median": 124.74150003072282,
+   "p99": 179.62946029911114,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 2.351206758177682e-07,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 5.25800032846746,
+   "p99": 14.797799940424843,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 35.424134000095364,
+   "rowfast": 4.07486499989318,
+   "rowfast, 4 threads": 4.171331999941685
+  }
+ },
+ "table + text, random forest": {
+  "scikit-learn": {
+   "median": 16824.372999735715,
+   "p99": 18598.457250195675
+  },
+  "ONNX, arrays ready": {
+   "median": 85.90249967710406,
+   "p99": 157.37398989585944
+  },
+  "ONNX Runtime": {
+   "median": 98.60099999059457,
+   "p99": 184.42022028466454,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 2.3976880247911225e-07,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 7.339999683608767,
+   "p99": 21.245999869279373,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 55.21068699999887,
+   "rowfast": 8.667631999969672,
+   "rowfast, 4 threads": 8.397959499916396
+  }
+ },
+ "table, logistic regression": {
+  "scikit-learn": {
+   "median": 6765.353999981016,
+   "p99": 9580.18923985947
+  },
+  "ONNX, arrays ready": {
+   "median": 38.133999851197586,
+   "p99": 80.22008992156768
+  },
+  "ONNX Runtime": {
+   "median": 56.31049998555682,
+   "p99": 111.75280003499208,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 1.278625698653002e-07,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 1.0010003279603552,
+   "p99": 1.7010002011375036,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 4.279855500044505,
+   "rowfast": 0.5301935000261437,
+   "rowfast, 4 threads": 0.6060645000616205
+  }
+ },
+ "table, random forest": {
+  "scikit-learn": {
+   "median": 16159.034999873256,
+   "p99": 19162.43879993999
+  },
+  "ONNX, arrays ready": {
+   "median": 28.1510001514107,
+   "p99": 79.11632008472215
+  },
+  "ONNX Runtime": {
+   "median": 37.5684999198711,
+   "p99": 98.1243497972173,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 2.0502160724689134e-07,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 3.3940000321308617,
+   "p99": 7.847699907870275,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 11.872442499907265,
+   "rowfast": 3.7074335000397696,
+   "rowfast, 4 threads": 3.7679245001527306
+  }
+ },
+ "table, hist gradient boosting": {
+  "scikit-learn": {
+   "median": 6372.144500119248,
+   "p99": 9150.792090258614
+  },
+  "ONNX, arrays ready": {
+   "median": 42.35400001562084,
+   "p99": 92.32360000169112
+  },
+  "ONNX Runtime": {
+   "median": 61.21599972175318,
+   "p99": 130.14353999096764,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.046,
+   "largest error": 0.1786768587592285,
+   "labels changed": 2,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 7.0660003075317945,
+   "p99": 18.620459986777835,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 16.44068749988037,
+   "rowfast": 7.564785999875312,
+   "rowfast, 4 threads": 7.684558000164542
+  }
+ },
+ "numbers, logistic regression": {
+  "scikit-learn": {
+   "median": 1388.3359997635125,
+   "p99": 3427.1555597661186
+  },
+  "ONNX, arrays ready": {
+   "median": 12.76400007554912,
+   "p99": 34.35293994698438
+  },
+  "ONNX Runtime": {
+   "median": 35.45499976098654,
+   "p99": 62.248960166471065,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 8.888212588153976e-08,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 0.7659996299480554,
+   "p99": 0.9240002327715047,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 0.881100000015067,
+   "rowfast": 0.2770385001440445,
+   "rowfast, 4 threads": 0.3142885000215756
+  }
+ },
+ "real documents, logistic regression": {
+  "scikit-learn": {
+   "median": 842.8904998254438,
+   "p99": 997.8742099519878
+  },
+  "ONNX, arrays ready": {
+   "median": 159.50150032040256,
+   "p99": 202.59103992884775
+  },
+  "ONNX Runtime": {
+   "median": 162.7059998554614,
+   "p99": 208.26651029437923,
+   "identical rows": 0.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 1.1303250779803875e-07,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "rowfast": {
+   "median": 3.820000074483687,
+   "p99": 10.411710072730777,
+   "identical rows": 1.0,
+   "rows off by > 0.001": 0.0,
+   "largest error": 0.0,
+   "labels changed": 0,
+   "rows": 500
+  },
+  "batch, us per row": {
+   "scikit-learn": 31.17121650006993,
+   "rowfast": 3.4635280001111823,
+   "rowfast, 4 threads": 3.559896499837123
+  }
+ },
+ "text in other scripts": {
+  "English": {
+   "rowfast": {
+    "identical rows": 1.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 0.0,
+    "labels changed": 0,
+    "rows": 600
+   },
+   "ONNX": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 1.084346739066433e-07,
+    "labels changed": 0,
+    "rows": 600
+   },
+   "ONNX, Unicode tokens": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 1.084346739066433e-07,
+    "labels changed": 0,
+    "rows": 600
+   }
+  },
+  "French": {
+   "rowfast": {
+    "identical rows": 1.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 0.0,
+    "labels changed": 0,
+    "rows": 600
+   },
+   "ONNX": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 1.0,
+    "largest error": 0.7310656953704162,
+    "labels changed": 350,
+    "rows": 600
+   },
+   "ONNX, Unicode tokens": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 1.1061725968541936e-07,
+    "labels changed": 0,
+    "rows": 600
+   }
+  },
+  "Arabic": {
+   "rowfast": {
+    "identical rows": 1.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 0.0,
+    "labels changed": 0,
+    "rows": 600
+   },
+   "ONNX": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 1.0,
+    "largest error": 0.4991109951388284,
+    "labels changed": 217,
+    "rows": 600
+   },
+   "ONNX, Unicode tokens": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 1.0975188435846661e-07,
+    "labels changed": 0,
+    "rows": 600
+   }
+  },
+  "mixed": {
+   "rowfast": {
+    "identical rows": 1.0,
+    "rows off by > 0.001": 0.0,
+    "largest error": 0.0,
+    "labels changed": 0,
+    "rows": 600
+   },
+   "ONNX": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 1.0,
+    "largest error": 0.8229381273737081,
+    "labels changed": 320,
+    "rows": 600
+   },
+   "ONNX, Unicode tokens": {
+    "identical rows": 0.0,
+    "rows off by > 0.001": 0.5166666666666667,
+    "largest error": 0.23988809470309735,
+    "labels changed": 0,
+    "rows": 600
+   }
+  }
+ }
+}
